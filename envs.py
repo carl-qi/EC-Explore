@@ -11,6 +11,7 @@ MULTIROOM_LAYOUTS = {
     "MiniHack-MultiRoom-N4-v0": ("MiniGrid-MultiRoom-N4-S5-v0", 120),
     "MiniHack-MultiRoom-N6-v0": ("MiniGrid-MultiRoom-N6-v0", 240),
 }
+MINIHACK_TASKS = ("MiniHack-KeyRoom-S5-v0", "MiniHack-KeyRoom-Fixed-S5-v0", *MULTIROOM_LAYOUTS)
 
 
 def _multiroom_layout(grid_id, **terminal_dimensions):
@@ -35,7 +36,6 @@ def _multiroom_layout(grid_id, **terminal_dimensions):
 
 
 def _make_minihack(env_id):
-    from minihack import LevelGenerator, MiniHackNavigation
     from minihack.envs.minigrid import MiniGridHack
 
     spec = env_id
@@ -49,21 +49,10 @@ def _make_minihack(env_id):
             id=env_id, entry_point=MiniGridHack, order_enforce=False,
             kwargs={"env_name": layout, "max_episode_steps": limit},
         )
-    elif env_id == "MiniHack-River-Premapped-v0":
-        level = LevelGenerator(map=("..................WWW....\n" * 7), flags=("hardfloor", "premapped"))
-        level.set_start_rect((0, 0), (18, 6))
-        level.set_area_variable("$boulder_area", type="fillrect", x1=1, y1=1, x2=18, y2=5)
-        for _ in range(5):
-            level.add_object_area("$boulder_area", name="boulder", symbol="`")
-        level.add_goal_pos((24, 2))
-        spec = EnvSpec(
-            id=env_id, entry_point=MiniHackNavigation, order_enforce=False,
-            kwargs={"des_file": level.get_des(), "max_episode_steps": 350},
-        )
     return gym.make(spec, observation_keys=("pixel_crop",))
 
 
-def _make_hecrl(task, eclair, cube_warmup):
+def _make_hecrl(task, method, cube_warmup):
     if __package__:
         from .hecrl import ManipObjEnv, SceneEnv
     else:
@@ -71,10 +60,11 @@ def _make_hecrl(task, eclair, cube_warmup):
 
     if task == "manip-obj":
         env = ManipObjEnv(warmup=cube_warmup)
+        gain = 2 if method in ("rnd", "eps-greedy") else 4
     else:
         task_id = {"scene-t1": 1, "scene-t2": 2}[task]
         env = SceneEnv(task_id)
-    gain = 4 if eclair or task == "scene-t2" else 2
+        gain = 2.5 if task_id == 2 and method == "eps-greedy" else 4
     env.action_low *= gain
     env.action_high *= gain
     return env
@@ -133,7 +123,7 @@ def _pixel_env(env_id, method, warmup):
         "ogbench": "manip-obj",
     }
     env_id = defaults.get(env_id, env_id)
-    if env_id.startswith("MiniHack-"):
+    if env_id in MINIHACK_TASKS:
         env = _make_minihack(env_id)
     elif env_id in ROBOT_TASKS:
         if warmup and env_id == "scene-t2":
@@ -142,17 +132,13 @@ def _pixel_env(env_id, method, warmup):
         spec = EnvSpec(
             id=env_id,
             entry_point=_make_hecrl,
-            kwargs={"task": env_id, "eclair": method == "eclair", "cube_warmup": cube_warmup},
+            kwargs={"task": env_id, "method": method, "cube_warmup": cube_warmup},
             max_episode_steps=200 if env_id == "manip-obj" else 400,
             disable_env_checker=True,
         )
         env = gym.wrappers.ClipAction(gym.make(spec))
-    elif env_id.startswith("visual-") and "-singletask" in env_id:
-        import ogbench  # noqa: F401 (registers environments)
-
-        env = gym.make(env_id)
     else:
-        raise ValueError(f"Unknown task {env_id!r}. Use keyroom, manip-obj, scene-t1, scene-t2, or a supported Gymnasium ID.")
+        raise ValueError(f"Unknown task {env_id!r}. Supported tasks: {', '.join((*MINIHACK_TASKS, *ROBOT_TASKS))}")
     return PixelEnv(env)
 
 

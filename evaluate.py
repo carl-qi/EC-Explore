@@ -17,10 +17,11 @@ def evaluate(checkpoint):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     first_seed, episodes = 10_001, 100
     torch.manual_seed(first_seed)
+    torch.backends.cudnn.deterministic = True
     random.seed(first_seed)
     np.random.seed(first_seed)
     returns, final_success_fractions = [], []
-    successes, steps = 0, 0
+    successes, final_successes, steps = 0, 0, 0
     with make_env(saved["env"], saved["method"]) as env:
         intrinsic = saved["method"] in ("rnd", "eclair")
         agent = ActorCritic(env.observation_space.shape, env.action_space, intrinsic).to(device)
@@ -45,11 +46,13 @@ def evaluate(checkpoint):
             returns.append(episode_return)
             successes += success
             if "success_frac" in info:
+                final_successes += bool(info["success"])
                 final_success_fractions.append(float(info["success_frac"]))
     result = dict(env=saved["env"], method=saved["method"], seed=saved["seed"], training_steps=saved["steps"],
                   evaluation_episodes=episodes, mean_return=float(np.mean(returns)), successes=successes,
                   mean_length=steps / episodes)
     if final_success_fractions:
+        result["final_success_rate"] = final_successes / episodes
         result["mean_final_success_fraction"] = float(np.mean(final_success_fractions))
     return result
 

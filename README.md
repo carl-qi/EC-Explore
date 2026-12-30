@@ -1,45 +1,46 @@
-# EC-Explore
+# ECLAIR
 
 Train pixel-based policies with PPO, RND, ε-greedy exploration, or ECLAIR. ECLAIR trains an action-conditioned world model during warmup and uses its particle predictions to reward exploration.
 
+ECLAIR checkpoints will be released soon.
+
 ## Install
 
-From the repository root on Linux with Python 3.11, run
+Use Python 3.8 or 3.11 on Linux. From the repository root, run
 
 ```bash
-python3.11 -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
 ## Train
 
-Set `method` to `ppo`, `rnd`, `eps-greedy`, or `eclair`, then run the command for your task. Each command starts one process with 32 environments. ECLAIR distributes world-model training across the visible GPUs.
+Set `method` to `ppo`, `rnd`, `eps-greedy`, or `eclair`, then run the command for your task. Each command starts one process with 32 environments. The standard ECLAIR setup uses four visible GPUs. World-model warmup uses 8 sequences per GPU on MiniHack and 4 on HECRL.
 
 ### MiniHack
 
 ```bash
 method=eclair
-python train.py --env keyroom --method "$method" --seed 1
-python train.py --env MiniHack-KeyRoom-Fixed-S5-v0 --method "$method" --seed 1
-python train.py --env MiniHack-MultiRoom-N2-v0 --method "$method" --seed 1
-python train.py --env MiniHack-MultiRoom-N4-v0 --method "$method" --seed 1
+python train.py --env keyroom --method "$method" --seed 3
+python train.py --env MiniHack-KeyRoom-Fixed-S5-v0 --method "$method" --seed 2
+python train.py --env MiniHack-MultiRoom-N2-v0 --method "$method" --seed 0
+python train.py --env MiniHack-MultiRoom-N4-v0 --method "$method" --seed 0
 python train.py --env MiniHack-MultiRoom-N6-v0 --method "$method" --seed 1
-python train.py --env MiniHack-River-Premapped-v0 --method "$method" --seed 1
 ```
 
 `keyroom` selects `MiniHack-KeyRoom-S5-v0`, which randomizes the room layout.
 
-### OGBench
+### HECRL manipulation
 
-These tasks use the HECRL environments. In Scene task 2, press the two buttons to unlock and open the drawer and window while keeping the cube at its target. The task uses step rewards, a control gain of 4, and a 400-step episode limit. Both Scene tasks use a 50,000-transition ECLAIR warmup on Scene task 1.
+These HECRL tasks use the OGBench simulators. In Scene task 2, press the two buttons to unlock and open the drawer and window while keeping the cube at its target. Both Scene tasks use step rewards, a 400-step episode limit, and a 50,000-transition ECLAIR warmup on Scene task 1.
 
 ```bash
 export MUJOCO_GL=egl
 method=eclair
-python train.py --env manip-obj --method "$method" --seed 10
-python train.py --env scene-t1 --method "$method" --seed 10
-python train.py --env scene-t2 --method "$method" --seed 10
+python train.py --env manip-obj --method "$method" --seed 0
+python train.py --env scene-t1 --method "$method" --seed 0
+python train.py --env scene-t2 --method "$method" --seed 0
 ```
 
 For CPU rendering, install the system OSMesa library and set `MUJOCO_GL=osmesa`.
@@ -47,6 +48,7 @@ For CPU rendering, install the system OSMesa library and set `MUJOCO_GL=osmesa`.
 ## Evaluate
 
 Pass the policy path printed at the end of training to evaluate it over 100 episodes.
+For HECRL, `final_success_rate` measures how often every goal is satisfied at the end of an episode. Scene task 2 also reports the mean fraction of goals satisfied.
 
 ```bash
 python evaluate.py path/to/policy.pt

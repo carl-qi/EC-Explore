@@ -18,8 +18,10 @@ NUM_ENVS = 32
 
 
 def task_budget(task, method):
+    if task == "MiniHack-KeyRoom-S5-v0" and method in ("ppo", "rnd"):
+        return 10_000_000
     if method in ("rnd", "eps-greedy"):
-        if task in ("MiniHack-KeyRoom-Fixed-S5-v0", "MiniHack-River-Premapped-v0"):
+        if task == "MiniHack-KeyRoom-Fixed-S5-v0":
             return 2_000_000
         if task == "MiniHack-MultiRoom-N4-v0":
             return 1_000_000
@@ -78,6 +80,8 @@ def train(envs, method, seed, budget, device):
     pending_bonus = np.zeros(n, dtype=np.float32)
     episode_return = np.zeros(n)
     completed = deque(maxlen=20)
+    success_metric = "success_frac" if task == "scene-t2" else "success"
+    successes = deque(maxlen=n)
     steps = 0
     for iteration in range(iterations):
         optimizer.param_groups[0]["lr"] = cfg.learning_rate * (1 - iteration / iterations)
@@ -100,6 +104,8 @@ def train(envs, method, seed, budget, device):
                 episode_return += reward
                 completed.extend(episode_return[done])
                 episode_return[done] = 0
+                if not agent.discrete and done.any():
+                    successes.extend(info["final_info"][i][success_metric] for i in np.flatnonzero(done))
                 if rnd is not None:
                     rnd_frames[t].copy_(rnd.frames(curiosity_frames(envs, obs)))
                 if eclair is not None:
@@ -119,6 +125,8 @@ def train(envs, method, seed, budget, device):
         metrics = [f"steps={steps}", f"loss={loss:.4f}"]
         if completed:
             metrics.append(f"return={np.mean(completed):.3f}")
+        if successes:
+            metrics.append(f"{success_metric}={np.mean(successes):.3f}")
         if intrinsic:
             metrics.append(f"intrinsic_reward={rewards[..., 1].mean().item():.4f}")
         if eclair is not None:
@@ -131,7 +139,7 @@ def train(envs, method, seed, budget, device):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--env", default="minihack", help="task alias or registered environment ID")
+    parser.add_argument("--env", default="keyroom", help="task alias or published MiniHack environment ID")
     parser.add_argument("--method", choices=("ppo", "rnd", "eps-greedy", "eclair"), default="ppo")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--steps", type=int, help="policy transition budget (defaults to the task budget)")

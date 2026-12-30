@@ -1,4 +1,4 @@
-numpy>=1.23,<2
+numpy==1.23.5
 torch==2.4.1
 gymnasium==0.29.1
 minihack==1.0.2

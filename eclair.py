@@ -28,7 +28,8 @@ class Eclair:
         self.keyroom = task in ("keyroom", "minihack") or "KeyRoom" in task
         self.action_dim = max(10, int(action_space.n)) if self.discrete else int(np.prod(action_space.shape))
         defaults = json.loads((Path(__file__).with_name("ddlp") / "defaults.json").read_text())
-        self.config = config = defaults["common"] | defaults["minihack" if self.discrete else "ogbench"]
+        family = "minihack" if self.discrete else "ogbench"
+        self.config = config = {**defaults["common"], **defaults[family]}
         self.device = torch.device(device)
         self.model = DLP(config, self.action_dim).to(self.device)
         self.net = self.model
@@ -102,7 +103,8 @@ class Eclair:
             for i in range(0, len(clips), width):
                 batch = self._tensors(clips[i:i + width])
                 with torch.autocast(self.device.type, enabled=self.device.type == "cuda", dtype=torch.float16):
-                    raw.append(self.scorer(*batch, score=True).float().cpu().numpy())
+                    # Positional flags follow the tensor shards when fewer windows than GPUs are ready.
+                    raw.append(self.scorer(*batch, True).float().cpu().numpy())
             raw = np.concatenate(raw)
             self.bonus_stats.update(raw)
             bonus[indices] = np.clip((raw - self.bonus_stats.mean) / (np.sqrt(self.bonus_stats.var) + 1e-8), -1, 1)
@@ -117,7 +119,7 @@ class Eclair:
         with torch.set_grad_enabled(training):
             for i in range(0, len(clips), width):
                 batch = self._tensors(clips[i:i + width], antialias=antialias)
-                loss = self.net(*batch, warmup=static).sum() / len(clips)
+                loss = self.net(*batch, False, static).sum() / len(clips)
                 if training:
                     loss.backward()
                 total += loss.item()
@@ -148,8 +150,9 @@ class Eclair:
 
     def warmup(self, envs, seed):
         """Generate initial weights from random episodes, then start online fitting with fresh Adam state."""
-        seed = {"scene-t1": 0, "scene-t2": 0, "manip-obj": 1, "ogbench": 1}.get(self.task, seed)
-        target = 65_536 if self.task == "MiniHack-River-Premapped-v0" else self.config["warmup_steps"]
+        seed = {"scene-t1": 0, "scene-t2": 0, "manip-obj": 1, "ogbench": 1,
+                "MiniHack-MultiRoom-N2-v0": 0, "MiniHack-MultiRoom-N4-v0": 0}.get(self.task, seed)
+        target = self.config["warmup_steps"]
         with gym.vector.SyncVectorEnv([lambda: make_warmup_env(self.task) for _ in range(envs.num_envs)]) as source:
             env = source.envs[0]
             limit = env.spec.max_episode_steps or env.unwrapped._max_episode_steps
