@@ -1,0 +1,43 @@
+--- a/envs/scene/scene_env.py
++++ b/envs/scene/scene_env.py
+@@ -219,4 +219,4 @@
+-                # tasks: unlock-drawer -> close-drawer -> lock-drawer | unlock-window -> close-window -> lock-window
+-                # total atomic tasks: 6
+-                # longest sequential dependency: 3
+-                task_name='task2_unlock_and_lock',
++                # tasks: press-button-0 -> open-drawer | press-button-1 -> open-window
++                # total atomic tasks: 4
++                # longest sequential dependency: 2
++                task_name='task2_unlock_and_open',
+@@ -224,6 +223,0 @@
+-                    block_xyzs=np.array([[0.35, -0.05, 0.02], [0.35, 0.05, 0.02]]),
+-                    button_states=np.array([0, 0]),
+-                    drawer_pos=-0.16,
+-                    window_pos=0.2,
+-                ),
+-                goal=dict(
+@@ -233,0 +228,6 @@
++                ),
++                goal=dict(
++                    block_xyzs=np.array([[0.35, -0.05, 0.02], [0.35, 0.05, 0.02]]),
++                    button_states=np.array([1, 1]),
++                    drawer_pos=-0.16,
++                    window_pos=0.2,
+@@ -904,0 +905 @@
++        _button_changed = False
+@@ -911 +912,3 @@
+-        self._apply_button_states()
++                _button_changed = True
++        if _button_changed:
++            self._apply_button_states()
+--- a/envs/manip_obj/manip_obj_env.py
++++ b/envs/manip_obj/manip_obj_env.py
+@@ -436,0 +437,2 @@
++            # Resample if any cube initializes within the success threshold of its goal.
++            _success_threshold = 0.04
+@@ -439 +441,4 @@
+-                obj_pos = self.sample_obj_pos(np.array(state_xyzs))
++                for _ in range(100):
++                    obj_pos = self.sample_obj_pos(np.array(state_xyzs))
++                    if np.linalg.norm(np.array(obj_pos) - np.array(goal_xyzs[i])) > _success_threshold:
++                        break

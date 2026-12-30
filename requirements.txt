@@ -1,0 +1,16 @@
+numpy>=1.23,<2
+torch==2.4.1
+gymnasium==0.29.1
+minihack==1.0.2
+minigrid==3.0.0
+nle==1.0.0
+setuptools<81  # MiniHack imports pkg_resources.
+ogbench==1.2.1
+mujoco==3.2.3
+dm-control==1.0.23
+torchvision==0.19.1
+matplotlib
+opencv-python-headless==4.11.0.86
+imageio
+requests
+tqdm

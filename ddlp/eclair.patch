@@ -1,0 +1,205 @@
+--- a/models.py
++++ b/models.py
+@@ -867 +867 @@ DLP.sample_from_x
+-                      return_context_posterior=False):
++                      return_context_posterior=False, return_dists=False):
+@@ -969 +969,2 @@ DLP.sample_from_x
+-                                         return_context_posterior=return_context_posterior)
++                                         return_context_posterior=return_context_posterior,
++                                         return_dists=return_dists)
+@@ -987,0 +989,13 @@ DLP.sample_from_x
++            if return_dists:
++                z_out['mu_dyn_pred'] = dyn_out['mu_dyn_pred'].detach()
++                z_out['logvar_dyn_pred'] = dyn_out['logvar_dyn_pred'].detach()
++                z_out['mu_feat_dyn_pred'] = dyn_out['mu_feat_dyn_pred'].detach()
++                z_out['logvar_feat_dyn_pred'] = dyn_out['logvar_feat_dyn_pred'].detach()
++                z_out['mu_bg_feat_dyn_pred'] = dyn_out['mu_bg_feat_dyn_pred'].detach()
++                z_out['logvar_bg_feat_dyn_pred'] = dyn_out['logvar_bg_feat_dyn_pred'].detach()
++                z_out['mu_depth_dyn_pred'] = dyn_out['mu_depth_dyn_pred'].detach()
++                z_out['logvar_depth_dyn_pred'] = dyn_out['logvar_depth_dyn_pred'].detach()
++                z_out['mu_scale_dyn_pred'] = dyn_out['mu_scale_dyn_pred'].detach()
++                z_out['logvar_scale_dyn_pred'] = dyn_out['logvar_scale_dyn_pred'].detach()
++                z_out['obj_on_a_dyn_pred'] = dyn_out['obj_on_a_dyn_pred'].detach()
++                z_out['obj_on_b_dyn_pred'] = dyn_out['obj_on_b_dyn_pred'].detach()
+@@ -1026 +1040 @@ DLP.sample_from_z
+-                      lang_embed=None, z_goal=None):
++                      lang_embed=None, z_goal=None, return_dists=False):
+@@ -1032 +1046,2 @@ DLP.sample_from_z
+-                                         actions_mask=actions_mask, lang_embed=lang_embed, z_goal=z_goal)
++                                         actions_mask=actions_mask, lang_embed=lang_embed, z_goal=z_goal,
++                                         return_dists=return_dists)
+@@ -1046,0 +1062,13 @@ DLP.sample_from_z
++        if return_dists:
++            z_out['mu_dyn_pred'] = dyn_out['mu_dyn_pred'].detach()
++            z_out['logvar_dyn_pred'] = dyn_out['logvar_dyn_pred'].detach()
++            z_out['mu_feat_dyn_pred'] = dyn_out['mu_feat_dyn_pred'].detach()
++            z_out['logvar_feat_dyn_pred'] = dyn_out['logvar_feat_dyn_pred'].detach()
++            z_out['mu_bg_feat_dyn_pred'] = dyn_out['mu_bg_feat_dyn_pred'].detach()
++            z_out['logvar_bg_feat_dyn_pred'] = dyn_out['logvar_bg_feat_dyn_pred'].detach()
++            z_out['mu_depth_dyn_pred'] = dyn_out['mu_depth_dyn_pred'].detach()
++            z_out['logvar_depth_dyn_pred'] = dyn_out['logvar_depth_dyn_pred'].detach()
++            z_out['mu_scale_dyn_pred'] = dyn_out['mu_scale_dyn_pred'].detach()
++            z_out['logvar_scale_dyn_pred'] = dyn_out['logvar_scale_dyn_pred'].detach()
++            z_out['obj_on_a_dyn_pred'] = dyn_out['obj_on_a_dyn_pred'].detach()
++            z_out['obj_on_b_dyn_pred'] = dyn_out['obj_on_b_dyn_pred'].detach()
+@@ -2037 +2065,2 @@ calc_dynamic_kl
+-                    n_bg_classes: int = 4, apply_mask_on_obj_on: bool = False):
++                    n_bg_classes: int = 4, apply_mask_on_obj_on: bool = False,
++                    kl_per_particle_clip: float = -1.0):
+@@ -2048,20 +2077,17 @@ calc_dynamic_kl
+-    loss_kl_kp = calc_kl_jit(mu=mu_post.view(-1, mu_post.shape[-1]),
+-                             logvar=logvar_post.view(-1, logvar_post.shape[-1]),
+-                             mu_o=mu_prior.view(-1, mu_prior.shape[-1]),
+-                             logvar_o=logvar_prior.view(-1, logvar_prior.shape[-1]),
+-                             reduce='none', balance=balance)
+-    loss_kl_kp = (loss_kl_kp.view(bs, n_particles) * kl_mask).sum(-1)
+-
+-    loss_kl_depth = calc_kl_jit(mu=mu_depth_post.view(-1, mu_depth_post.shape[-1]),
+-                                logvar=logvar_depth_post.view(-1, logvar_depth_post.shape[-1]),
+-                                mu_o=mu_depth_prior.view(-1, mu_depth_prior.shape[-1]),
+-                                logvar_o=logvar_depth_prior.view(-1, logvar_depth_prior.shape[-1]),
+-                                reduce='none', balance=balance)
+-    loss_kl_depth = (loss_kl_depth.view(bs, n_particles) * kl_mask).sum(-1)
+-
+-    loss_kl_scale = calc_kl_jit(mu=mu_scale_post.view(-1, mu_scale_post.shape[-1]),
+-                                logvar=logvar_scale_post.view(-1, logvar_scale_post.shape[-1]),
+-                                mu_o=mu_scale_prior.view(-1, mu_scale_prior.shape[-1]),
+-                                logvar_o=logvar_scale_prior.view(-1, logvar_scale_prior.shape[-1]),
+-                                reduce='none', balance=balance)
+-    loss_kl_scale = (loss_kl_scale.view(bs, n_particles) * kl_mask).sum(-1)
++    loss_kl_kp_per_p = calc_kl_jit(mu=mu_post.view(-1, mu_post.shape[-1]),
++                                    logvar=logvar_post.view(-1, logvar_post.shape[-1]),
++                                    mu_o=mu_prior.view(-1, mu_prior.shape[-1]),
++                                    logvar_o=logvar_prior.view(-1, logvar_prior.shape[-1]),
++                                    reduce='none', balance=balance).view(bs, n_particles)
++
++    loss_kl_depth_per_p = calc_kl_jit(mu=mu_depth_post.view(-1, mu_depth_post.shape[-1]),
++                                       logvar=logvar_depth_post.view(-1, logvar_depth_post.shape[-1]),
++                                       mu_o=mu_depth_prior.view(-1, mu_depth_prior.shape[-1]),
++                                       logvar_o=logvar_depth_prior.view(-1, logvar_depth_prior.shape[-1]),
++                                       reduce='none', balance=balance).view(bs, n_particles)
++
++    loss_kl_scale_per_p = calc_kl_jit(mu=mu_scale_post.view(-1, mu_scale_post.shape[-1]),
++                                       logvar=logvar_scale_post.view(-1, logvar_scale_post.shape[-1]),
++                                       mu_o=mu_scale_prior.view(-1, mu_scale_prior.shape[-1]),
++                                       logvar_o=logvar_scale_prior.view(-1, logvar_scale_prior.shape[-1]),
++                                       reduce='none', balance=balance).view(bs, n_particles)
+@@ -2070,11 +2096,5 @@ calc_dynamic_kl
+-        logits_fg_dyn_post = mu_features_post
+-        logits_fg_dyn_prior = mu_features_prior
+-        loss_kl_features = calc_kl_categorical(
+-            logits_fg_dyn_post.reshape(-1, logits_fg_dyn_post.shape[-1]),
+-            logits_fg_dyn_prior.reshape(-1, logits_fg_dyn_prior.shape[-1]),
+-            num_classes=n_fg_classes, reduce='none', balance=balance)
+-        loss_kl_features = (loss_kl_features.view(bs, n_particles) * kl_mask).sum(-1)
+-
+-        logits_bg_dyn_post = mu_bg_post
+-        logits_bg_dyn_prior = mu_bg_prior
+-        loss_kl_bg = calc_kl_categorical(logits_bg_dyn_post, logits_bg_dyn_prior,
++        loss_kl_features_per_p = calc_kl_categorical(
++            mu_features_post.reshape(-1, mu_features_post.shape[-1]),
++            mu_features_prior.reshape(-1, mu_features_prior.shape[-1]),
++            num_classes=n_fg_classes, reduce='none', balance=balance).view(bs, n_particles)
++        loss_kl_bg = calc_kl_categorical(mu_bg_post, mu_bg_prior,
+@@ -2083,8 +2103,9 @@ calc_dynamic_kl
+-        loss_kl_features = calc_kl_jit(mu=mu_features_post.view(-1, mu_features_post.shape[-1]),
+-                                       logvar=logvar_features_post.view(-1, logvar_features_post.shape[-1]),
+-                                       mu_o=mu_features_prior.view(-1, mu_features_prior.shape[-1]),
+-                                       logvar_o=logvar_features_prior.view(-1, logvar_features_prior.shape[-1]),
+-                                       reduce='none', balance=balance)
+-        loss_kl_features = (loss_kl_features.view(bs, n_particles) * kl_mask).sum(-1)
+-        loss_kl_bg = calc_kl_jit(mu=mu_bg_post, logvar=logvar_bg_post, mu_o=mu_bg_prior, logvar_o=logvar_bg_prior,
+-                                 reduce='none', balance=balance)  # [bs, ]
++        loss_kl_features_per_p = calc_kl_jit(
++            mu=mu_features_post.view(-1, mu_features_post.shape[-1]),
++            logvar=logvar_features_post.view(-1, logvar_features_post.shape[-1]),
++            mu_o=mu_features_prior.view(-1, mu_features_prior.shape[-1]),
++            logvar_o=logvar_features_prior.view(-1, logvar_features_prior.shape[-1]),
++            reduce='none', balance=balance).view(bs, n_particles)
++        loss_kl_bg = calc_kl_jit(mu=mu_bg_post, logvar=logvar_bg_post,
++                                  mu_o=mu_bg_prior, logvar_o=logvar_bg_prior,
++                                  reduce='none', balance=balance)
+@@ -2099,5 +2120,13 @@ calc_dynamic_kl
+-    loss_kl_obj_on = calc_kl_beta_dist(obj_on_a_post.view(-1, obj_on_a_post.shape[-1]),
+-                                       obj_on_b_post.view(-1, obj_on_b_post.shape[-1]),
+-                                       obj_on_a_prior.view(-1, obj_on_a_prior.shape[-1]),
+-                                       obj_on_b_prior.view(-1, obj_on_b_prior.shape[-1]),
+-                                       reduce='none', balance=balance)
++    loss_kl_obj_on_per_p = calc_kl_beta_dist(
++        obj_on_a_post.view(-1, obj_on_a_post.shape[-1]),
++        obj_on_b_post.view(-1, obj_on_b_post.shape[-1]),
++        obj_on_a_prior.view(-1, obj_on_a_prior.shape[-1]),
++        obj_on_b_prior.view(-1, obj_on_b_prior.shape[-1]),
++        reduce='none', balance=balance).view(bs, n_particles)
++
++    kl_geom_feat_per_p = (loss_kl_kp_per_p + loss_kl_depth_per_p + loss_kl_scale_per_p
++                          + features_weight * loss_kl_features_per_p)
++    if kl_per_particle_clip > 0.0:
++        kl_geom_feat_per_p = kl_geom_feat_per_p.clamp(0.0, kl_per_particle_clip)
++
++    loss_kl_all = (kl_geom_feat_per_p * kl_mask).sum(-1)
+@@ -2105 +2134 @@ calc_dynamic_kl
+-        loss_kl_obj_on = (loss_kl_obj_on.view(bs, n_particles) * kl_mask).sum(-1)
++        loss_kl_obj_on = (loss_kl_obj_on_per_p * kl_mask).sum(-1)
+@@ -2107,3 +2136,2 @@ calc_dynamic_kl
+-        loss_kl_obj_on = loss_kl_obj_on.view(bs, n_particles).sum(-1)
+-    # [bs, n_kp_a, n_kp_b]
+-    loss_kl_all = loss_kl_kp + loss_kl_depth + loss_kl_scale + loss_kl_obj_on + features_weight * loss_kl_features
++        loss_kl_obj_on = loss_kl_obj_on_per_p.sum(-1)
++    loss_kl_all = loss_kl_all + loss_kl_obj_on
+@@ -2116,0 +2145,4 @@ calc_dynamic_kl
++    loss_kl_kp = (loss_kl_kp_per_p * kl_mask).sum(-1)
++    loss_kl_depth = (loss_kl_depth_per_p * kl_mask).sum(-1)
++    loss_kl_scale = (loss_kl_scale_per_p * kl_mask).sum(-1)
++    loss_kl_features = (loss_kl_features_per_p * kl_mask).sum(-1)
+--- a/modules/modules.py
++++ b/modules/modules.py
+@@ -4467 +4467 @@ ParticleEncoder.encode_all
+-            mu_features[batch_ind, embed_ind] = mu_features_app
++            mu_features[batch_ind, embed_ind] = mu_features_app.to(mu_features.dtype)
+@@ -6366 +6366,2 @@ DLPDynamics.sample
+-               actions_mask=None, lang_embed=None, z_goal=None, return_context_posterior=False):
++               actions_mask=None, lang_embed=None, z_goal=None, return_context_posterior=False,
++               return_dists=False):
+@@ -6410,0 +6412,13 @@ DLPDynamics.sample
++        if return_dists:
++            _mu_dyn_list = []
++            _logvar_dyn_list = []
++            _mu_feat_dyn_list = []
++            _logvar_feat_dyn_list = []
++            _mu_bg_feat_dyn_list = []
++            _logvar_bg_feat_dyn_list = []
++            _mu_depth_dyn_list = []
++            _logvar_depth_dyn_list = []
++            _mu_scale_dyn_list = []
++            _logvar_scale_dyn_list = []
++            _obj_on_a_dyn_list = []
++            _obj_on_b_dyn_list = []
+@@ -6621,0 +6636,13 @@ DLPDynamics.sample
++            if return_dists:
++                _mu_dyn_list.append(mu)
++                _logvar_dyn_list.append(logvar)
++                _mu_feat_dyn_list.append(mu_features)
++                _logvar_feat_dyn_list.append(logvar_features)
++                _mu_bg_feat_dyn_list.append(mu_bg_features)
++                _logvar_bg_feat_dyn_list.append(logvar_bg_features)
++                _mu_depth_dyn_list.append(mu_depth)
++                _logvar_depth_dyn_list.append(logvar_depth)
++                _mu_scale_dyn_list.append(mu_scale)
++                _logvar_scale_dyn_list.append(logvar_scale)
++                _obj_on_a_dyn_list.append(obj_on_a)
++                _obj_on_b_dyn_list.append(obj_on_b)
+@@ -6740,0 +6768,13 @@ DLPDynamics.sample
++        if return_dists:
++            out_dict['mu_dyn_pred'] = torch.cat(_mu_dyn_list, dim=1)
++            out_dict['logvar_dyn_pred'] = torch.cat(_logvar_dyn_list, dim=1)
++            out_dict['mu_feat_dyn_pred'] = torch.cat(_mu_feat_dyn_list, dim=1)
++            out_dict['logvar_feat_dyn_pred'] = torch.cat(_logvar_feat_dyn_list, dim=1)
++            out_dict['mu_bg_feat_dyn_pred'] = torch.cat(_mu_bg_feat_dyn_list, dim=1)
++            out_dict['logvar_bg_feat_dyn_pred'] = torch.cat(_logvar_bg_feat_dyn_list, dim=1)
++            out_dict['mu_depth_dyn_pred'] = torch.cat(_mu_depth_dyn_list, dim=1)
++            out_dict['logvar_depth_dyn_pred'] = torch.cat(_logvar_depth_dyn_list, dim=1)
++            out_dict['mu_scale_dyn_pred'] = torch.cat(_mu_scale_dyn_list, dim=1)
++            out_dict['logvar_scale_dyn_pred'] = torch.cat(_logvar_scale_dyn_list, dim=1)
++            out_dict['obj_on_a_dyn_pred'] = torch.cat(_obj_on_a_dyn_list, dim=1)
++            out_dict['obj_on_b_dyn_pred'] = torch.cat(_obj_on_b_dyn_list, dim=1)
