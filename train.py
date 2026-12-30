@@ -38,7 +38,7 @@ def intrinsic_coefficient(task, method):
     return 1.0
 
 
-def train(envs, method, seed, budget, device):
+def train(envs, method, seed, budget, device, *, checkpoint_dir=None):
     task = envs.envs[0].spec.id
     space, shape, n = envs.single_action_space, envs.single_observation_space.shape, envs.num_envs
     intrinsic = method in ("rnd", "eclair")
@@ -80,8 +80,8 @@ def train(envs, method, seed, budget, device):
     pending_bonus = np.zeros(n, dtype=np.float32)
     episode_return = np.zeros(n)
     completed = deque(maxlen=20)
-    success_metric = "success_frac" if task == "scene-t2" else "success"
     successes = deque(maxlen=n)
+    goal_fractions = deque(maxlen=n)
     steps = 0
     for iteration in range(iterations):
         optimizer.param_groups[0]["lr"] = cfg.learning_rate * (1 - iteration / iterations)
@@ -104,13 +104,17 @@ def train(envs, method, seed, budget, device):
                 episode_return += reward
                 completed.extend(episode_return[done])
                 episode_return[done] = 0
-                if not agent.discrete and done.any():
-                    successes.extend(info["final_info"][i][success_metric] for i in np.flatnonzero(done))
+                finished = np.flatnonzero(done)
+                for i in finished:
+                    terminal = info["final_info"][i]
+                    successes.append(bool(terminal["success"]))
+                    if "success_frac" in terminal:
+                        goal_fractions.append(terminal["success_frac"])
                 if rnd is not None:
                     rnd_frames[t].copy_(rnd.frames(curiosity_frames(envs, obs)))
                 if eclair is not None:
                     successor = obs[:, -3:].copy()
-                    for i in np.flatnonzero(done):
+                    for i in finished:
                         successor[i] = info["final_observation"][i][-3:]
                     # A completed window pays out on the next step. OGBench credits its first prediction.
                     target = t if agent.discrete else max(0, t - (eclair.length - 2))
@@ -123,10 +127,14 @@ def train(envs, method, seed, budget, device):
         loss = update(agent, optimizer, cfg, images, actions, logp, values, rewards, last_value,
                       dones, int_coef, rnd, rnd_frames)
         metrics = [f"steps={steps}", f"loss={loss:.4f}"]
+        episode_metrics = {}
+        if successes:
+            episode_metrics["success_rate"] = float(np.mean(successes))
+        if goal_fractions:
+            episode_metrics["success_frac"] = float(np.mean(goal_fractions))
+        metrics.extend(f"{name}={value:.3f}" for name, value in episode_metrics.items())
         if completed:
             metrics.append(f"return={np.mean(completed):.3f}")
-        if successes:
-            metrics.append(f"{success_metric}={np.mean(successes):.3f}")
         if intrinsic:
             metrics.append(f"intrinsic_reward={rewards[..., 1].mean().item():.4f}")
         if eclair is not None:
@@ -134,6 +142,15 @@ def train(envs, method, seed, budget, device):
             if world_loss is not None:
                 metrics.append(f"ddlp_loss={world_loss:.4f}")
         print("  ".join(metrics), flush=True)
+    if checkpoint_dir is not None:
+        checkpoint_dir = Path(checkpoint_dir)
+        checkpoint_dir.mkdir(parents=True, exist_ok=True)
+        run = mkdtemp(prefix=f"{task}-{method}-{seed}-", dir=checkpoint_dir)
+        path = Path(run) / "policy.pt"
+        policy = {name: tensor.cpu() for name, tensor in agent.state_dict().items()}
+        torch.save({"env": task, "method": method, "seed": seed, "steps": steps,
+                    "policy": policy, **episode_metrics}, path)
+        print(f"Saved {path}")
     return agent, steps
 
 
@@ -156,13 +173,7 @@ def main():
     with gym.vector.SyncVectorEnv([lambda: make_env(args.env, args.method)] * n) as envs:
         task = envs.envs[0].spec.id
         print(f"env={task}  method={args.method}  device={device}  envs={n}", flush=True)
-        agent, steps = train(envs, args.method, args.seed, args.steps, device)
-        Path("runs").mkdir(exist_ok=True)
-        run = mkdtemp(prefix=f"{task}-{args.method}-{args.seed}-", dir="runs")
-        path = Path(run) / "policy.pt"
-        torch.save({"env": task, "method": args.method, "seed": args.seed, "steps": steps,
-                    "policy": agent.cpu().state_dict()}, path)
-        print(f"Saved {path}")
+        train(envs, args.method, args.seed, args.steps, device, checkpoint_dir="runs")
 
 
 if __name__ == "__main__":

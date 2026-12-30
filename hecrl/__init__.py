@@ -30,11 +30,6 @@ class _PixelTask:
         arena.find("geom", "target_object_0").rgba[3] = 0.0
         return arena
 
-    def get_step_info(self):
-        info = self.compute_ob_info()
-        info["success_frac"] = self._success_frac
-        return info
-
 
 class ManipObjEnv(_PixelTask, CubeEnv):
     """Move the cube to the sorting goal. Pretraining uses distance as reward."""
@@ -91,7 +86,6 @@ class ManipObjEnv(_PixelTask, CubeEnv):
         mujoco.mj_forward(self._model, self._data)
         self.post_step()
         self._success = False
-        self._success_frac = 0.0
 
     def get_reset_info(self):
         info = self.compute_ob_info()
@@ -102,7 +96,6 @@ class ManipObjEnv(_PixelTask, CubeEnv):
         cube = self._data.joint("object_joint_0").qpos[:3]
         goal = self._data.mocap_pos[self._cube_target_mocap_ids[0]]
         self._success = np.linalg.norm(cube - goal) <= 0.16
-        self._success_frac = float(self._success)
 
     def compute_reward(self):
         if self.warmup:
@@ -133,6 +126,11 @@ class SceneEnv(_PixelTask, OGBenchScene):
     def initialize_episode(self):
         super().initialize_episode()
         self._success_frac = 0.0
+
+    def get_step_info(self):
+        info = super().get_step_info()
+        info["success_frac"] = self._success_frac
+        return info
 
     def add_objects(self, arena):
         for name in ("buttons", "drawer", "window", "cube_outer", "cube_inner"):

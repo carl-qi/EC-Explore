@@ -18,6 +18,8 @@ python -m pip install -r requirements.txt
 
 Set `method` to `ppo`, `rnd`, `eps-greedy`, or `eclair`, then run the command for your task. Each command starts one process with 32 environments. The standard ECLAIR setup uses four visible GPUs. World-model warmup uses 8 sequences per GPU on MiniHack and 4 on HECRL.
 
+Training reports `success_rate` over the last 32 completed episodes. An episode counts as successful when the task goal is satisfied at its final step.
+
 ### MiniHack
 
 ```bash
@@ -47,8 +49,7 @@ For CPU rendering, install the system OSMesa library and set `MUJOCO_GL=osmesa`.
 
 ## Evaluate
 
-Pass the policy path printed at the end of training to evaluate it over 100 episodes.
-For HECRL, `final_success_rate` measures how often every goal is satisfied at the end of an episode. Scene task 2 also reports the mean fraction of goals satisfied.
+Pass the policy path printed at the end of training to measure `success_rate` over 100 fresh episodes.
 
 ```bash
 python evaluate.py path/to/policy.pt

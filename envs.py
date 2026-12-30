@@ -104,9 +104,12 @@ class PixelEnv(gym.ObservationWrapper):
 
     def step(self, action):
         obs, reward, terminated, truncated, info = super().step(action)
-        # NLE reports its internal step limit as an aborted game.
-        if self.minihack and info["end_status"] == self.unwrapped.StepStatus.ABORTED:
-            terminated, truncated = False, True
+        if self.minihack:
+            status = info["end_status"]
+            info["success"] = status == self.unwrapped.StepStatus.TASK_SUCCESSFUL
+            # NLE reports its internal step limit as an aborted game.
+            if status == self.unwrapped.StepStatus.ABORTED:
+                terminated, truncated = False, True
         return obs, reward, terminated, truncated, info
 
     def close(self):
