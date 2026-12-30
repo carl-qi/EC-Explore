@@ -1,10 +1,8 @@
 """Action-conditioned DDLP curiosity for PPO."""
 
 import copy
-import inspect
 import json
 import random
-import sys
 from collections import deque
 from pathlib import Path
 
@@ -15,74 +13,25 @@ import torch.nn.functional as F
 from gymnasium.spaces import Discrete
 from gymnasium.wrappers.normalize import RunningMeanStd
 
-
-class DDLP(torch.nn.Module):
-    """Compute training losses and particle KL on the device holding each sequence."""
-
-    def __init__(self, model, config, calc_dynamic_kl):
-        super().__init__()
-        self.model = model
-        self.calc_dynamic_kl = calc_dynamic_kl
-        self.loss_args = {key: config[key] for key in ("beta_kl", "beta_rec", "beta_dyn", "beta_dyn_rec",
-                                                        "beta_obj", "kl_balance", "recon_loss_type")}
-
-    def forward(self, frames, actions, score=False, warmup=False):
-        if score:
-            return self.particle_kl(frames, actions)
-        output = self.model(frames, actions=actions, with_loss=True, warmup=warmup, **self.loss_args)
-        # DDLP averages its loss within a replica. Weight each sequence equally across replicas.
-        return output["loss_dict"]["loss"].reshape(1).expand(len(frames))
-
-    def particle_kl(self, frames, actions):
-        posterior = self.model.encode_all(frames)
-        # Seed the open-loop dynamics with one frame. All subsequent contexts come from the prior.
-        state = [posterior[key][:, :1] for key in ("z", "z_scale", "obj_on", "z_depth", "z_features", "z_bg_features")]
-        prior, _ = self.model.sample_from_z(*state, z_context=None, z_score=posterior["z_score"][:, :1],
-                                            actions=actions, num_steps=frames.shape[1] - 1, deterministic=True,
-                                            decode=False, return_dists=True)
-
-        def observed(key):
-            return posterior[key][:, 1:].flatten(0, 1).float().contiguous()
-
-        def predicted(key):
-            return prior[key + "_dyn_pred"].flatten(0, 1).float().contiguous()
-
-        divergence = self.calc_dynamic_kl(
-            mu_post=observed("mu_tot"), logvar_post=observed("logvar_offset"),
-            mu_prior=predicted("mu"), logvar_prior=predicted("logvar"),
-            mu_depth_post=observed("mu_depth"), logvar_depth_post=observed("logvar_depth"),
-            mu_depth_prior=predicted("mu_depth"), logvar_depth_prior=predicted("logvar_depth"),
-            mu_scale_post=observed("mu_scale"), logvar_scale_post=observed("logvar_scale"),
-            mu_scale_prior=predicted("mu_scale"), logvar_scale_prior=predicted("logvar_scale"),
-            mu_features_post=observed("mu_features"), logvar_features_post=observed("logvar_features"),
-            mu_features_prior=predicted("mu_feat"), logvar_features_prior=predicted("logvar_feat"),
-            mu_bg_post=observed("mu_bg_features"), logvar_bg_post=observed("logvar_bg_features"),
-            mu_bg_prior=predicted("mu_bg_feat"), logvar_bg_prior=predicted("logvar_bg_feat"),
-            obj_on_a_post=observed("obj_on_a"), obj_on_b_post=observed("obj_on_b"),
-            obj_on_a_prior=predicted("obj_on_a"), obj_on_b_prior=predicted("obj_on_b"),
-            kl_mask=observed("obj_on").squeeze(-1), kl_per_particle_clip=20.0,
-        )
-        return divergence["loss_kl"].reshape(len(frames), -1).mean(1)
+if __package__:
+    from .ddlp import DLP
+    from .envs import make_warmup_env
+else:
+    from ddlp import DLP
+    from envs import make_warmup_env
 
 
 class Eclair:
     def __init__(self, action_space, device, task):
-        source = Path(__file__).resolve().parent / ".deps" / "lpwm-dev"
-        if not (source / "models.py").is_file():
-            raise FileNotFoundError("Run python install.py before training ECLAIR.")
-        sys.path.insert(0, str(source))
-        from models import DLP, calc_dynamic_kl
-
         self.task = task
         self.discrete = isinstance(action_space, Discrete)
         self.keyroom = task in ("keyroom", "minihack") or "KeyRoom" in task
         self.action_dim = max(10, int(action_space.n)) if self.discrete else int(np.prod(action_space.shape))
         defaults = json.loads((Path(__file__).with_name("ddlp") / "defaults.json").read_text())
         self.config = config = defaults["common"] | defaults["minihack" if self.discrete else "ogbench"]
-        model_args = {key: config[key] for key in inspect.signature(DLP).parameters if key in config}
         self.device = torch.device(device)
-        self.model = DLP(action_dim=self.action_dim, **model_args).to(self.device)
-        self.net = DDLP(self.model, config, calc_dynamic_kl)
+        self.model = DLP(config, self.action_dim).to(self.device)
+        self.net = self.model
         self.ngpu = torch.cuda.device_count() if self.device.type == "cuda" else 0
         self.pass_width = max(1, self.ngpu)
         if self.ngpu and min(torch.cuda.get_device_properties(i).total_memory for i in range(self.ngpu)) >= 40 * 2**30:
@@ -199,8 +148,6 @@ class Eclair:
 
     def warmup(self, envs, seed):
         """Generate initial weights from random episodes, then start online fitting with fresh Adam state."""
-        from envs import make_warmup_env
-
         seed = {"scene-t1": 0, "scene-t2": 0, "manip-obj": 1, "ogbench": 1}.get(self.task, seed)
         target = 65_536 if self.task == "MiniHack-River-Premapped-v0" else self.config["warmup_steps"]
         with gym.vector.SyncVectorEnv([lambda: make_warmup_env(self.task) for _ in range(envs.num_envs)]) as source:
@@ -247,8 +194,7 @@ class Eclair:
         self.net.eval()
         if self.ngpu > 1:
             model = copy.deepcopy(self.model).requires_grad_(False)
-            score = DDLP(model, self.config, self.net.module.calc_dynamic_kl)
-            self.scorer = torch.nn.DataParallel(score, device_ids=self.net.device_ids).eval()
+            self.scorer = torch.nn.DataParallel(model, device_ids=self.net.device_ids).eval()
 
     def update(self):
         """Fit the world model on uniform episodes and uniform within-episode offsets."""
@@ -257,7 +203,7 @@ class Eclair:
             return None
         if self.scorer is not self.net:
             # A parallel fit becomes visible to the scoring policy one rollout later.
-            self.scorer.module.model.load_state_dict(self.model.state_dict())
+            self.scorer.module.load_state_dict(self.model.state_dict())
         self.net.train()
         batch_size = self.config["online_batch_size"]
         if not self.discrete:

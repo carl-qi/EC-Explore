@@ -8,9 +8,3 @@ setuptools<81  # MiniHack imports pkg_resources.
 ogbench==1.2.1
 mujoco==3.2.3
 dm-control==1.0.23
-torchvision==0.19.1
-matplotlib
-opencv-python-headless==4.11.0.86
-imageio
-requests
-tqdm

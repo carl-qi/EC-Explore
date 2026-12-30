@@ -4,13 +4,12 @@ Train pixel-based policies with PPO, RND, ε-greedy exploration, or ECLAIR. ECLA
 
 ## Install
 
-From the repository root on Linux with Python 3.11 and Git installed, run
+From the repository root on Linux with Python 3.11, run
 
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python install.py
 ```
 
 ## Train

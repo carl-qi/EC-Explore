@@ -1,7 +1,4 @@
 from collections import deque
-from functools import lru_cache
-from importlib.util import module_from_spec, spec_from_file_location
-from pathlib import Path
 
 import gymnasium as gym
 import numpy as np
@@ -66,51 +63,21 @@ def _make_minihack(env_id):
     return gym.make(spec, observation_keys=("pixel_crop",))
 
 
-@lru_cache(maxsize=2)
-def _hecrl_class(directory, class_name):
-    source = Path(__file__).resolve().parent / ".deps" / "hecrl" / "envs" / directory / f"{directory}_env.py"
-    if not source.is_file():
-        raise FileNotFoundError("Install the HECRL task sources as described in README.md.")
-    spec = spec_from_file_location(f"hecrl_{directory}", source)
-    module = module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return getattr(module, class_name)
-
-
 def _make_hecrl(task, eclair, cube_warmup):
+    if __package__:
+        from .hecrl import ManipObjEnv, SceneEnv
+    else:
+        from hecrl import ManipObjEnv, SceneEnv
+
     if task == "manip-obj":
-        cls = _hecrl_class("manip_obj", "ManipObjEnv")
-        env = cls(ob_type="pixels", mode="task_sort", reward_mode="dense" if cube_warmup else "sparse")
+        env = ManipObjEnv(warmup=cube_warmup)
     else:
         task_id = {"scene-t1": 1, "scene-t2": 2}[task]
-        cls = _hecrl_class("scene", "SceneEnv")
-        env = cls(ob_type="pixels", reward_mode="step", reward_task_id=task_id)
+        env = SceneEnv(task_id)
     gain = 4 if eclair or task == "scene-t2" else 2
     env.action_low *= gain
     env.action_high *= gain
     return env
-
-
-class _CubeWarmup(gym.Wrapper):
-    """Random pretraining episodes start the cube at the same position."""
-
-    def reset(self, **kwargs):
-        import mujoco
-
-        _, info = super().reset(**kwargs)
-        sim = self.unwrapped
-        sim._data.joint("object_joint_0").qpos[:3] = (0.50, 0.10, 0.02)
-        sim.pre_step()
-        mujoco.mj_forward(sim._model, sim._data)
-        sim.post_step()
-        return sim.compute_observation(), info
-
-    def step(self, action):
-        obs, reward, terminated, truncated, info = super().step(action)
-        sim = self.unwrapped
-        hand = sim._data.site_xpos[sim._pinch_site_id]
-        cube = sim._data.joint("object_joint_0").qpos[:3]
-        return obs, reward - 0.1 * np.linalg.norm(hand - cube), terminated, truncated, info
 
 
 class PixelEnv(gym.ObservationWrapper):
@@ -180,8 +147,6 @@ def _pixel_env(env_id, method, warmup):
             disable_env_checker=True,
         )
         env = gym.wrappers.ClipAction(gym.make(spec))
-        if cube_warmup:
-            env = _CubeWarmup(env)
     elif env_id.startswith("visual-") and "-singletask" in env_id:
         import ogbench  # noqa: F401 (registers environments)
 

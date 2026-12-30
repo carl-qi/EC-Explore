@@ -8,11 +8,6 @@
     "obj_on_alpha": 0.1,
     "obj_on_beta": 0.1,
     "obj_res_from_fc": 4,
-    "obj_ch_mult_prior": [
-      1,
-      4,
-      8
-    ],
     "obj_ch_mult": [
       1,
       4,
@@ -25,38 +20,28 @@
       4,
       8
     ],
-    "use_resblock": false,
-    "num_res_blocks": 1,
-    "action_condition": true,
     "timestep_horizon": 10,
     "adam_eps": 1e-06,
     "beta_kl": 0.02,
-    "beta_rec": 1.0,
-    "beta_dyn_rec": 1.0,
     "beta_obj": 0.02,
-    "kl_balance": 0.01,
-    "recon_loss_type": "mse"
+    "kl_balance": 0.01
   },
   "minihack": {
     "dropout": 0.0,
     "learned_feature_dim": 8,
     "learned_bg_feature_dim": 8,
-    "obj_base_ch": 16,
-    "obj_final_cnn_ch": 16,
-    "bg_base_ch": 16,
-    "bg_final_cnn_ch": 16,
     "mlp_hidden_dim": 128,
     "context_dim": 8,
-    "pint_dyn_heads": 4,
     "pint_dim": 256,
-    "pint_ctx_heads": 4,
     "lr": 0.0001,
     "beta_dyn": 0.05,
     "warmup_batch_size": 8,
     "warmup_steps": 40000,
     "static_epochs": 2,
     "online_batch_size": 32,
-    "online_steps": 5
+    "online_steps": 5,
+    "base_channels": 16,
+    "pint_heads": 4
   },
   "ogbench": {
     "learned_feature_dim": 6,
@@ -68,6 +53,11 @@
     "warmup_steps": 50000,
     "static_epochs": 1,
     "online_batch_size": 4,
-    "online_steps": 30
+    "online_steps": 30,
+    "base_channels": 32,
+    "pint_heads": 8,
+    "pint_dim": 512,
+    "dropout": 0.1,
+    "mlp_hidden_dim": 256
   }
 }
