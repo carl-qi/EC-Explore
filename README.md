@@ -1,12 +1,10 @@
 # ECLAIR
 
-This is the official codebase for our paper accepted at **ICLR 2027**.
+This is the official codebase for ECLAIR, accepted at **ICLR 2027**.
 
 > **Entity-Centric Exploration through Latent Dynamics for Visual Reinforcement Learning**\
 > *Carl Qi, Tal Daniel, Caleb Chuck, and Amy Zhang*\
 > [Project page](https://sites.google.com/view/eclair-rl) • [Paper (arXiv)](https://arxiv.org/abs/2612.47771)
-
-Train pixel-based policies with PPO, RND, ε-greedy exploration, or ECLAIR. ECLAIR trains an action-conditioned world model during warmup and uses its particle predictions to reward exploration.
 
 ## Install
 
@@ -37,10 +35,9 @@ python train.py --env MiniHack-MultiRoom-N6-v0 --method "$method" --seed 1
 
 `keyroom` selects `MiniHack-KeyRoom-S5-v0`, which randomizes the room layout.
 
-### HECRL manipulation
+### OGBench manipulation
 
-These HECRL tasks use the OGBench simulators. In Scene task 2, press the two buttons to unlock and open the drawer and window while keeping the cube at its target. Both Scene tasks use step rewards, a 400-step episode limit, and a 50,000-transition ECLAIR warmup on Scene task 1.
-
+These are adaptations of the OGBench tasks from [HECRL](https://github.com/DanHrmti/HECRL).
 ```bash
 export MUJOCO_GL=egl
 method=eclair
