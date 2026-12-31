@@ -1,4 +1,4 @@
-# ECLAIR
+# ECLAIR: Entity-Centric Exploration through Latent Dynamics for Visual Reinforcement Learning
 
 This is the official codebase for ECLAIR, accepted at **ICLR 2027**.
 
