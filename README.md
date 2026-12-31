@@ -4,7 +4,7 @@ This is the official codebase for ECLAIR, accepted at **ICLR 2027**.
 
 > **Entity-Centric Exploration through Latent Dynamics for Visual Reinforcement Learning**\
 > *Carl Qi, Tal Daniel, Caleb Chuck, and Amy Zhang*\
-> [Project page](https://sites.google.com/view/eclair-rl) • [Paper (arXiv)](https://arxiv.org/abs/2612.47771)
+> [Project page](https://sites.google.com/view/eclair-rl) • [Paper (arXiv)](https://arxiv.org/abs/2612.47771) • [BibTeX](#citation)
 
 ## Install
 
@@ -54,4 +54,18 @@ Pass the policy path printed at the end of training to measure `success_rate` ov
 
 ```bash
 python evaluate.py path/to/policy.pt
+```
+
+## Citation
+
+```bibtex
+@misc{qi2026entitycentricexplorationlatentdynamics,
+  title = {Entity-Centric Exploration through Latent Dynamics for Visual Reinforcement Learning},
+  author = {Carl Qi and Tal Daniel and Caleb Chuck and Amy Zhang},
+  year = {2026},
+  eprint = {2612.47771},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.AI},
+  url = {https://arxiv.org/abs/2612.47771},
+}
 ```
