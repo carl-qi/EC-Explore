@@ -1,8 +1,12 @@
 # ECLAIR
 
-Train pixel-based policies with PPO, RND, ε-greedy exploration, or ECLAIR. ECLAIR trains an action-conditioned world model during warmup and uses its particle predictions to reward exploration.
+This is the official codebase for our paper accepted at **ICLR 2027**.
 
-ECLAIR checkpoints will be released soon.
+> **Entity-Centric Exploration through Latent Dynamics for Visual Reinforcement Learning**\
+> *Carl Qi, Tal Daniel, Caleb Chuck, and Amy Zhang*\
+> [Project page](https://sites.google.com/view/eclair-rl) • [Paper (arXiv)](https://arxiv.org/abs/2612.47771)
+
+Train pixel-based policies with PPO, RND, ε-greedy exploration, or ECLAIR. ECLAIR trains an action-conditioned world model during warmup and uses its particle predictions to reward exploration.
 
 ## Install
 
