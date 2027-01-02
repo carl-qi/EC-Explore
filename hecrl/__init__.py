@@ -167,4 +167,4 @@ class SceneEnv(_PixelTask, OGBenchScene):
         self._success_frac = np.mean(completed)
 
     def compute_reward(self):
-        return super().compute_reward() / 5  # Cube, two buttons, drawer and window.
+        return 0.0 if self._success else -1.0

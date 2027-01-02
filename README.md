@@ -46,6 +46,8 @@ python train.py --env scene-t1 --method "$method" --seed 0
 python train.py --env scene-t2 --method "$method" --seed 0
 ```
 
+Both scene tasks give a reward of `0` when all five goal conditions hold and `-1` otherwise. The `success_frac` metric reports the fraction of conditions met.
+
 For CPU rendering, install the system OSMesa library and set `MUJOCO_GL=osmesa`.
 
 ## Evaluate
